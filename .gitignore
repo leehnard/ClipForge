@@ -30,3 +30,8 @@ Thumbs.db
 # Electron build output
 release/
 dist/
+
+# Python / TypeScript build caches
+__pycache__/
+*.pyc
+*.tsbuildinfo

@@ -1,94 +1,184 @@
 # ClipForge Studio
 
-**ClipForge Studio** is a standalone **Windows x64 Personal Desktop Application** (and local Next.js workspace) that turns creator-owned long-form videos into vertical **9:16 (1080×1920)** (plus `1:1`, `4:5`, and `16:9`) H.264/AAC highlight clips with burned-in ASS captions.
+> Turn long-form videos you own into vertical, captioned highlight clips — fully offline, on your Windows PC.
 
-Both `npm run dev` and the packaged Windows executables (`ClipForge-Setup-x64.exe` and `ClipForge-Portable-x64.exe`) run on a unified local stack with **zero Docker, zero PostgreSQL, zero Redis, and zero required API keys**.
+[![Latest release](https://img.shields.io/github/v/release/leehnard/ClipForge?label=download&style=for-the-badge)](https://github.com/leehnard/ClipForge/releases/latest)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue?style=for-the-badge)
 
-## Key Capabilities
+**ClipForge Studio** is a Windows x64 desktop app that finds the best moments in your long videos and exports them as short **H.264/AAC clips** with burned-in captions. Output formats are **9:16** (1080×1920), `1:1`, `4:5` and `16:9`, ready for Shorts, Reels and TikTok.
 
-- **Zero-Setup Unified Local Runtime**: Electron shell + Next.js Standalone server + embedded **SQLite WAL** (`clipforge.db`, auto-migrated on launch) + built-in **persistent SQLite job worker** (`SqliteWorkerHost`, no separate worker terminal required).
-- **Zero-Copy Local Media Import & Native Exports**: Select or drag-and-drop multi-GB `.mp4`, `.mov`, `.webm`, and `.mkv` files (plus optional `.srt` / `.vtt` captions) directly from disk without copying gigabytes over HTTP (optional copy-to-library toggle), and export clips via native Windows **Save As…**, **Export All Approved Clips to Folder…**, and **Show in File Explorer**.
-- **True Offline Word-Level ASR (`whisper.cpp`)**: Bundled Windows x64 `whisper-cli.exe` with managed offline GGML models (`tiny`, `base` [default], `small`) stored in `%APPDATA%\ClipForge\models\whisper\`, producing accurate `wordsJson` timestamps for `WORD_BY_WORD`, `BOLD`, and `CLEAN` ASS captions. Includes automatic offline `dev` FFmpeg activity fallback and optional cloud providers (`gemini`, `openai`).
-- **Windows GPU Hardware Encoding + CPU Fallback**: Automatically probes `h264_nvenc` (NVIDIA), `h264_amf` (AMD), and `h264_qsv` (Intel), and falls back seamlessly to `libx264` if a GPU driver rejects parameters.
-- **Multi-Agent Studio Editing & Grounded Highlight Discovery**: 6-agent pipeline (`Project Director`, `Video Analysis`, `Clip Selection`, `Caption`, `Editing`, `Quality Control`) running offline via deterministic heuristics, optional local Ollama, or optional Antigravity Python SDK / Gemini API (encrypted at rest using Windows DPAPI via Electron `safeStorage`).
-- **Explicit Rights Confirmation & Safe Subprocess Lifecycle**: Every import requires creator rights confirmation; all spawned `ffmpeg.exe`, `ffprobe.exe`, `whisper-cli.exe`, and optional Python subprocesses are tracked and cleanly terminated on job cancel or app exit.
+It runs entirely on your machine: **no Docker, no database server, no account, and no API keys required.**
 
 ---
 
-## Tech Stack
+## Table of Contents
 
-- **Desktop Shell**: Electron (Context-isolated & sandboxed BrowserWindow, Windows DPAPI `safeStorage`, native file/folder dialogs, taskbar progress, native notifications, rotating logs)
-- **Web App & API**: Next.js 16 Standalone (App Router, React 19, TypeScript), Tailwind CSS
-- **Database**: Embedded SQLite (`PRAGMA journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON`, `busy_timeout=5000`) + Prisma 6 + zero-touch startup DDL
-- **Job Queue / Worker**: In-process persistent SQLite queue (`ProcessingJob` table, concurrency 2 for analysis / 1 for render, retry backoff, crash recovery, abortable child processes)
-- **Media & ASR Engine**: `ffmpeg` / `ffprobe` (`h264_nvenc` / `h264_amf` / `h264_qsv` / `libx264`, `aac`, `libass`, `loudnorm`) + `whisper-cli.exe`
+- [Download & Install](#download--install)
+- [Quick Start](#quick-start)
+- [Features](#features)
+- [Offline vs. Optional Cloud Features](#offline-vs-optional-cloud-features)
+- [System Requirements](#system-requirements)
+- [Where Your Data Lives](#where-your-data-lives)
+- [Troubleshooting](#troubleshooting)
+- [Configuration](#configuration)
+- [For Developers](#for-developers)
+- [Documentation](#documentation)
 
 ---
 
-## Quick Start (Local Development)
+## Download & Install
 
-1. Copy environment template (optional — `.env` is already preconfigured for zero-key local operation):
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-2. Install dependencies and generate the Prisma client:
-   ```powershell
-   npm install
-   npm run db:generate
-   ```
-3. Launch the unified web + SQLite + embedded worker app:
-   ```powershell
-   npm run dev
-   ```
-   Open [http://localhost:3000](http://localhost:3000). The embedded SQLite database (`./.clipforge-data/db/clipforge.db`), default Personal Creator workspace, and background job worker initialize automatically on startup.
+Get the latest version from the **[Releases page](https://github.com/leehnard/ClipForge/releases/latest)**.
 
-To run the Electron shell locally against the built standalone server:
+| File | Best for |
+|---|---|
+| `ClipForge-Setup-x64.exe` | **Most users.** Installer with Start Menu and Desktop shortcuts, a choice of install folder, and a clean uninstaller. Installs per-user, so no admin rights are needed. |
+| `ClipForge-Portable-x64.exe` | No installation. Run it from any folder or USB drive. |
+
+> [!NOTE]
+> The builds are not code-signed yet, so Windows SmartScreen may show **"Windows protected your PC"**. Click **More info → Run anyway**. You can confirm your download is intact by comparing its SHA-256 checksum (`Get-FileHash <file>` in PowerShell) with the value shown next to the file on the release page.
+
+---
+
+## Quick Start
+
+1. Install and launch **ClipForge Studio**. The local database and worker start automatically.
+2. **Import a video** by selecting or dragging in an `.mp4`, `.mov`, `.webm` or `.mkv` file. You can optionally add an `.srt` or `.vtt` caption file. You'll be asked to confirm that you own the rights to the video.
+3. **Let it analyze.** ClipForge transcribes the audio with word-level timestamps and proposes highlight clips.
+4. **Review and approve** the clips you like. Pick an aspect ratio and caption style (`WORD_BY_WORD`, `BOLD` or `CLEAN`).
+5. **Export** with **Save As…**, **Export All Approved Clips to Folder…**, or **Show in File Explorer**.
+
+On first use, the offline speech model (`base` by default) is stored locally. You can switch between `tiny`, `base` and `small` in **Settings**.
+
+---
+
+## Features
+
+- **Zero-setup local runtime.** The Electron shell, Next.js server, embedded SQLite database and background job worker all run in one app. The database migrates automatically on launch.
+- **Zero-copy import.** Multi-GB files are referenced directly from disk, so nothing is copied unless you turn on *copy to library*.
+- **Offline word-level transcription.** Bundled `whisper.cpp` with managed GGML models (`tiny`, `base`, `small`) produces accurate word timestamps for captions.
+- **GPU-accelerated export with CPU fallback.** ClipForge probes for NVIDIA `h264_nvenc`, AMD `h264_amf` and Intel `h264_qsv`, and falls back to `libx264` if a GPU driver rejects the job.
+- **Burned-in ASS captions** in three styles: `WORD_BY_WORD`, `BOLD` and `CLEAN`.
+- **Multi-agent highlight discovery.** A six-agent pipeline (Project Director, Video Analysis, Clip Selection, Caption, Editing, Quality Control) runs offline with deterministic heuristics. It can optionally use a local Ollama model, the Antigravity Python SDK, or the Gemini API.
+- **Privacy and safety.**
+  - Rights confirmation is required on every import.
+  - API keys are encrypted at rest with Windows DPAPI.
+  - All `ffmpeg`, `ffprobe` and `whisper-cli` processes are tracked and terminated on cancel or exit.
+
+---
+
+## Offline vs. Optional Cloud Features
+
+Everything works with no keys. Cloud and local-LLM providers are optional upgrades, configured in **Settings**.
+
+| Feature | Default (offline, no keys) | Optional upgrade |
+|---|---|---|
+| Import, probe, render and captions | FFmpeg (`NVENC` / `AMF` / `QSV` / `libx264`) | Configurable export folder and encoder |
+| Transcription | `whisper-local` (`tiny` / `base` / `small`), with an FFmpeg activity fallback | `gemini` or `openai` |
+| Clip analysis and AI agents | `auto`, falling back to deterministic local agents | `antigravity-sdk`, `local-ollama` or `gemini` |
+| Storage | Local filesystem with signed range streaming | S3-compatible bucket (`STORAGE_DRIVER="s3"`) |
+
+---
+
+## System Requirements
+
+- **OS:** Windows 64-bit (x64). The packages are built for Windows x64 only.
+- **Recommended:** a multi-core CPU and plenty of RAM and disk space. Long videos and the larger `small` speech model use more resources.
+- **GPU (optional):** NVIDIA, AMD or Intel graphics with a current driver for hardware encoding. Without one, export uses the CPU.
+
+---
+
+## Where Your Data Lives
+
+In the desktop app, everything is stored under `%APPDATA%\ClipForge\`:
+
+| Path | Contents |
+|---|---|
+| `db\` | SQLite database (`clipforge.db`) |
+| `storage\` | Imported references and rendered clips |
+| `models\whisper\` | Downloaded speech models |
+| `config\` | Settings and generated secrets |
+| `logs\clipforge.log` | Rotating application log |
+
+To uninstall completely, remove the app and then delete `%APPDATA%\ClipForge\`.
+
+---
+
+## Troubleshooting
+
+| Problem | What to try |
+|---|---|
+| SmartScreen blocks the installer | Click **More info → Run anyway**. See [Download & Install](#download--install). |
+| Export is slow | No compatible GPU encoder was found, so it's using the CPU (`libx264`). Update your graphics driver. |
+| GPU export fails | ClipForge retries automatically on the CPU. If it still fails, check the log. |
+| Transcription is inaccurate | Switch to the `small` model in **Settings**, or supply your own `.srt` / `.vtt` file on import. |
+| Something went wrong | Open `%APPDATA%\ClipForge\logs\clipforge.log` and include it when you [open an issue](https://github.com/leehnard/ClipForge/issues). |
+
+---
+
+## Configuration
+
+The packaged app works without any configuration. For development, copy the template and adjust as needed:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Every option is documented inline in [`.env.example`](.env.example): storage driver, upload limits, transcription provider, AI provider, Ollama and S3 settings, and FFmpeg path overrides. Never commit real secrets, because `.env` is git-ignored.
+
+---
+
+## For Developers
+
+**Stack:** Electron (context-isolated, sandboxed), Next.js 16 (App Router, React 19, TypeScript, Tailwind CSS), SQLite (WAL) with Prisma 6, an in-process persistent job queue, `ffmpeg` / `ffprobe` and `whisper.cpp`.
+
+### Run locally
+
+```powershell
+Copy-Item .env.example .env      # optional
+npm install
+npm run db:generate
+npm run dev                      # http://localhost:3000
+```
+
+Run the Electron shell against a production build:
+
 ```powershell
 npm run build
 npm run desktop:prepare
 npm run desktop:dev
 ```
 
----
-
-## Building Windows x64 Packages
+### Build the Windows packages
 
 ```powershell
-# Stage unpacked app directory (release/win-unpacked/ClipForge.exe)
-npm run desktop:pack
-
-# Build full Windows x64 NSIS Installer + Portable executable
-npm run desktop:dist
+npm run desktop:pack    # unpacked app -> release/win-unpacked/
+npm run desktop:dist    # NSIS installer + portable exe -> release/
 ```
 
-Packaged artifacts are written under `release/`:
-- `release/ClipForge-Setup-x64.exe` — Windows x64 NSIS installer (per-user install supported, Start Menu & Desktop shortcuts, clean uninstaller)
-- `release/ClipForge-Portable-x64.exe` — Standalone portable Windows x64 executable
-- `release/win-unpacked/ClipForge.exe` — Unpacked desktop application
+Build output goes to `release/`, which is git-ignored. Publish the installers as **GitHub Release assets** rather than committing them. GitHub rejects files over 100 MB.
 
-Application data in desktop mode is stored under `%APPDATA%\ClipForge\` (`db/`, `storage/`, `models/whisper/`, `config/`, `logs/clipforge.log`), so installing under `C:\Program Files` or `%LOCALAPPDATA%\Programs` requires no elevated write permissions.
-
----
-
-## Running Tests & Quality Checks
+### Test and quality checks
 
 ```powershell
-npm run typecheck                             # TypeScript check (Next.js app, worker, tests)
-npx tsc -p electron/tsconfig.json --noEmit    # TypeScript check (Electron main & preload)
-npm run lint                                  # ESLint across repository
-npm test                                      # Unit + SQLite queue + Whisper + FFmpeg integration tests
-npm run build                                 # Production Next.js standalone build
+npm run typecheck                             # Next.js app, worker, tests
+npx tsc -p electron/tsconfig.json --noEmit    # Electron main and preload
+npm run lint
+npm test                                      # unit, queue, Whisper and FFmpeg integration tests
+npm run test:e2e                              # Playwright end-to-end tests
+npm run build                                 # production Next.js standalone build
 ```
 
 ---
 
-## What Works Offline vs. Optional API Keys
+## Documentation
 
-| Feature | Zero-Key Offline Default | Optional Cloud / Local LLM Config (`/settings`) |
-|---|---|---|
-| Local file import, probe, 9:16 render + ASS captions | Zero-copy disk reference + FFmpeg (`NVENC`/`AMF`/`QSV`/`libx264`) | Same engine; configurable export folder & encoder |
-| Word-level Speech Transcription | `whisper-local` (`whisper-cli.exe` + `tiny`/`base`/`small` GGML model) with `dev` FFmpeg activity fallback | `gemini` (`GEMINI_API_KEY`) or `openai` (`OPENAI_API_KEY`) |
-| Clip Analysis & AI Studio Agents | `auto` -> `local-ollama` / `deterministic` local studio agents | `antigravity-sdk` (Python SDK), `local-ollama`, or `gemini` (key encrypted via Windows DPAPI) |
-| Object Storage | Local filesystem under `%APPDATA%\ClipForge\storage` + zero-copy `.localref.json` pointers + HMAC-signed Range streaming | Optional S3-compatible bucket (`STORAGE_DRIVER="s3"`) |
+- [Architecture and pipeline](docs/architecture.md)
+- [Antigravity SDK integration](docs/antigravity-integration.md)
 
-See [docs/architecture.md](docs/architecture.md) for detailed architecture and pipeline documentation.
+---
+
+## Responsible Use
+
+ClipForge is built for **content you created or have the rights to use**. You are responsible for complying with copyright law and platform terms.
+</Content>

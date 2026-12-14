@@ -1,0 +1,95 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: clipforge
+      POSTGRES_PASSWORD: clipforge_dev
+      POSTGRES_DB: clipforge
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - clipforge_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clipforge -d clipforge"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - clipforge_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://clipforge:clipforge_dev@postgres:5432/clipforge?schema=public
+      DATABASE_URL_UNPOOLED: postgresql://clipforge:clipforge_dev@postgres:5432/clipforge?schema=public
+      REDIS_URL: redis://redis:6379
+      STORAGE_LOCAL_ROOT: /app/storage
+      TRANSCRIPT_PROVIDER: ${COMPOSE_TRANSCRIPT_PROVIDER:-dev}
+      FFMPEG_PATH: /usr/bin/ffmpeg
+      FFPROBE_PATH: /usr/bin/ffprobe
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - clipforge_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://clipforge:clipforge_dev@postgres:5432/clipforge?schema=public
+      DATABASE_URL_UNPOOLED: postgresql://clipforge:clipforge_dev@postgres:5432/clipforge?schema=public
+      REDIS_URL: redis://redis:6379
+      STORAGE_LOCAL_ROOT: /app/storage
+      TRANSCRIPT_PROVIDER: ${COMPOSE_TRANSCRIPT_PROVIDER:-dev}
+      FFMPEG_PATH: /usr/bin/ffmpeg
+      FFPROBE_PATH: /usr/bin/ffprobe
+    volumes:
+      - clipforge_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "const R=require('ioredis');const r=new R(process.env.REDIS_URL||'redis://redis:6379',{connectTimeout:3000,maxRetriesPerRequest:1,lazyConnect:true});r.connect().then(()=>r.get('clipforge:worker:heartbeat')).then(async(v)=>{const ts=Number(v);const ok=Boolean(v)&&Number.isFinite(ts)&&(Date.now()-ts)<35000;await r.quit().catch(()=>{});process.exit(ok?0:1)}).catch(()=>{r.disconnect();process.exit(1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+volumes:
+  clipforge_pgdata:
+  clipforge_redisdata:
+  clipforge_storage:

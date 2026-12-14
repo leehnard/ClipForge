@@ -1,0 +1,48 @@
+appId: com.clipforge.studio
+productName: ClipForge Studio
+executableName: ClipForge
+copyright: Copyright © 2026 ClipForge Studio
+compression: normal
+afterPack: scripts/after-pack.cjs
+directories:
+  output: release
+files:
+  - dist-electron/**/*
+  - assets/**/*
+  - package.json
+  - "!node_modules/**/*"
+asar: true
+extraResources:
+  - from: dist-standalone
+    to: standalone
+    filter:
+      - "**/*"
+  - from: resources/bin/win-x64
+    to: bin/win-x64
+    filter:
+      - "**/*"
+  - from: scripts/antigravity_bridge.py
+    to: scripts/antigravity_bridge.py
+  - from: assets/icon.ico
+    to: icon.ico
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: assets/icon.ico
+  signAndEditExecutable: false
+nsis:
+  script: scripts/installer.nsi
+  artifactName: ClipForge-Setup-x64.exe
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  uninstallDisplayName: ClipForge Studio
+portable:
+  artifactName: ClipForge-Portable-x64.exe

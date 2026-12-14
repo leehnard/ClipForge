@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cf-surface: 248 250 252;
+  --cf-surface-muted: 241 245 249;
+  --cf-surface-elevated: 255 255 255;
+  --cf-ink: 15 23 42;
+  --cf-ink-muted: 71 85 105;
+  --cf-accent: 79 70 229;
+  --cf-accent-fg: 255 255 255;
+  color-scheme: light;
+}
+
+html.dark {
+  --cf-surface: 11 14 20;
+  --cf-surface-muted: 19 24 34;
+  --cf-surface-elevated: 24 30 43;
+  --cf-ink: 241 245 249;
+  --cf-ink-muted: 148 163 184;
+  --cf-accent: 124 123 255;
+  --cf-accent-fg: 11 14 20;
+  color-scheme: dark;
+}
+
+body {
+  background-color: rgb(var(--cf-surface));
+  color: rgb(var(--cf-ink));
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Custom slim studio scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}

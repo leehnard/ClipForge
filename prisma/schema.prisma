@@ -1,0 +1,362 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum ProjectStatus {
+  DRAFT
+  UPLOADING
+  TRANSCRIBING
+  PLANNING
+  ANALYZING
+  READY_FOR_REVIEW
+  WAITING_APPROVAL
+  RENDERING
+  COMPLETE
+  FAILED
+}
+
+enum JobType {
+  IMPORT_MEDIA_URL
+  EXTRACT_AND_TRANSCRIBE
+  ANALYZE_CLIPS
+  RUN_AGENT_PIPELINE
+  RENDER_CLIP
+}
+
+enum JobStatus {
+  QUEUED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum CandidateStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+  RENDERED
+}
+
+enum CaptionTheme {
+  CLEAN
+  BOLD
+  WORD_BY_WORD
+}
+
+enum CropMode {
+  AUTO
+  CENTER
+  LEFT
+  RIGHT
+  CUSTOM
+}
+
+enum AgentRole {
+  PROJECT_DIRECTOR
+  VIDEO_ANALYSIS
+  CLIP_SELECTION
+  CAPTION
+  EDITING
+  QUALITY_CONTROL
+}
+
+enum AgentTaskStatus {
+  IDLE
+  QUEUED
+  WORKING
+  WAITING_FOR_APPROVAL
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum WorkflowRunStatus {
+  QUEUED
+  RUNNING
+  WAITING_FOR_APPROVAL
+  RENDERING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         String    @default("CREATOR")
+  isDemo       Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  projects     Project[]
+
+  @@index([email])
+}
+
+model Project {
+  id                   String              @id @default(cuid())
+  userId               String
+  title                String
+  description          String?
+  referenceUrl         String?
+  editingInstructions  String?
+  targetPlatform       String              @default("tiktok")
+  outputAspectRatio    String              @default("9:16")
+  editingStyle         String              @default("dynamic")
+  defaultCaptionTheme  CaptionTheme        @default(BOLD)
+  desiredClipCount      Int                 @default(5)
+  transcriptionLanguage String?
+  autoRenderApproved    Boolean             @default(false)
+  thumbnailKey         String?
+  thumbnailUrl         String?
+  ownershipConfirmed   Boolean             @default(false)
+  ownershipConfirmedAt DateTime?
+  isDemoData           Boolean             @default(false)
+  status               ProjectStatus       @default(DRAFT)
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  user                 User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceVideo          SourceVideo?
+  jobs                 ProcessingJob[]
+  transcriptSegments   TranscriptSegment[]
+  clipCandidates       ClipCandidate[]
+  renderOutputs        RenderOutput[]
+  agentRuns            AgentWorkflowRun[]
+  agentTasks           AgentTask[]
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model SourceVideo {
+  id                 String   @id @default(cuid())
+  projectId          String   @unique
+  originalFilename   String
+  mimeType           String
+  fileSizeBytes      BigInt
+  storageKey         String
+  storageProvider    String   @default("local")
+  sourceType         String   @default("upload")
+  sourceUrl          String?
+  thumbnailKey       String?
+  sha256             String?
+  durationSec        Float?
+  width              Int?
+  height             Int?
+  fps                Float?
+  videoCodec         String?
+  audioCodec         String?
+  audioSampleRate    Int?
+  audioChannels      Int?
+  extractedAudioKey  String?
+  sidecarSubtitleKey String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  project            Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model ProcessingJob {
+  id              String        @id @default(cuid())
+  projectId       String
+  clipCandidateId String?
+  renderOutputId  String?
+  type            JobType
+  status          JobStatus     @default(QUEUED)
+  workerId        String?
+  heartbeatAt     DateTime?
+  nextRunAt       DateTime?
+  idempotencyKey  String        @unique
+  progress        Int           @default(0)
+  stageLabel      String
+  attempts        Int           @default(0)
+  maxAttempts     Int           @default(3)
+  payload         Json?
+  result          Json?
+  errorCode       String?
+  errorMessage    String?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  durationMs      Int?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  project         Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  renderOutput    RenderOutput?
+
+  @@index([projectId, createdAt(sort: Desc)])
+  @@index([status, type])
+  @@index([status, type, nextRunAt, createdAt])
+}
+
+model TranscriptSegment {
+  id           String   @id @default(cuid())
+  projectId    String
+  segmentIndex Int
+  startSec     Float
+  endSec       Float
+  text         String
+  speaker      String?
+  confidence   Float?
+  wordsJson    Json?
+  provider     String   @default("dev-local")
+  createdAt    DateTime @default(now())
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, segmentIndex])
+  @@index([projectId, startSec])
+}
+
+model ClipCandidate {
+  id                   String          @id @default(cuid())
+  projectId            String
+  title                String
+  description          String?
+  startSec             Float
+  endSec               Float
+  durationSec          Float
+  transcriptExcerpt    String
+  selectionReason      String
+  score                Int
+  confidenceScore      Float?
+  rank                 Int?
+  tags                 Json            @default("[]")
+  status               CandidateStatus @default(PROPOSED)
+  suggestedAspectRatio String          @default("9:16")
+  suggestedCropMode    CropMode        @default(AUTO)
+  suggestedCropJson    Json?
+  thumbnailKey         String?
+  editPlanJson         Json?
+  qcStatus             String?
+  qcNotesJson          Json?
+  approvedAt           DateTime?
+  approvedByUserId     String?
+  aiProvider           String          @default("heuristic")
+  aiModel              String?
+  isRecommendation     Boolean         @default(true)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  project              Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  edit                 ClipEdit?
+  renderOutputs        RenderOutput[]
+
+  @@index([projectId, score(sort: Desc)])
+}
+
+model ClipEdit {
+  id                  String         @id @default(cuid())
+  candidateId         String         @unique
+  startSec            Float
+  endSec              Float
+  titleText           String
+  captionSegmentsJson Json?
+  captionTheme        CaptionTheme   @default(CLEAN)
+  cropMode            CropMode       @default(AUTO)
+  customCropX         Float?
+  customCropY         Float?
+  customCropWidth     Float?
+  customCropHeight    Float?
+  aspectRatio         String         @default("9:16")
+  normalizeAudio      Boolean        @default(true)
+  renderSettingsJson  Json?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  candidate           ClipCandidate  @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  renderOutputs       RenderOutput[]
+}
+
+model RenderOutput {
+  id                 String        @id @default(cuid())
+  projectId          String
+  candidateId        String
+  clipEditId         String
+  processingJobId    String        @unique
+  status             JobStatus     @default(QUEUED)
+  idempotencyKey     String        @unique
+  title              String?
+  aspectRatio        String        @default("9:16")
+  storageKey         String?
+  storageProvider    String        @default("local")
+  subtitleStorageKey String?
+  thumbnailKey       String?
+  fileSizeBytes      BigInt?
+  durationSec        Float?
+  width              Int?
+  height             Int?
+  videoCodec         String?
+  audioCodec         String?
+  captionTheme       CaptionTheme
+  cropMode           CropMode
+  normalizeAudio     Boolean       @default(true)
+  qcStatus           String?
+  qcReportJson       Json?
+  errorCode          String?
+  errorMessage       String?
+  renderDurationMs   Int?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  project            Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  candidate          ClipCandidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  clipEdit           ClipEdit      @relation(fields: [clipEditId], references: [id], onDelete: Cascade)
+  processingJob      ProcessingJob @relation(fields: [processingJobId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt(sort: Desc)])
+  @@index([candidateId, createdAt(sort: Desc)])
+}
+
+model AgentWorkflowRun {
+  id                  String            @id @default(cuid())
+  projectId           String
+  status              WorkflowRunStatus @default(QUEUED)
+  providerName        String
+  providerMode        String
+  editingInstructions String?
+  planJson            Json?
+  currentStage        String            @default("Queued")
+  revisionCount       Int               @default(0)
+  maxRevisions        Int               @default(2)
+  errorMessage        String?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  project             Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks               AgentTask[]
+
+  @@index([projectId, createdAt(sort: Desc)])
+}
+
+model AgentTask {
+  id               String          @id @default(cuid())
+  projectId        String
+  workflowRunId    String
+  agentRole        AgentRole
+  taskType         String
+  status           AgentTaskStatus @default(IDLE)
+  dependsOnTaskIds Json            @default("[]")
+  processingJobId  String?
+  providerName     String?
+  progress         Int             @default(0)
+  summary          String?
+  latestActivity   String?
+  inputJson        Json?
+  outputJson       Json?
+  errorCode        String?
+  errorMessage     String?
+  attempts         Int             @default(0)
+  maxAttempts      Int             @default(2)
+  startedAt        DateTime?
+  completedAt      DateTime?
+  durationMs       Int?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  project          Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workflowRun      AgentWorkflowRun @relation(fields: [workflowRunId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt(sort: Desc)])
+  @@index([workflowRunId, createdAt(sort: Asc)])
+}
